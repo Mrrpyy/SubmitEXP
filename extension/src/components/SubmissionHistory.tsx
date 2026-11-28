@@ -7,7 +7,7 @@ const PAGE_SIZE = 20;
 
 interface SubmissionHistoryProps {
     user: User;
-    //lsit refreshes automatically
+// List refreshes automatically
     refreshKey: number;
 }
 
@@ -28,7 +28,7 @@ export default function SubmissionHistory({ user, refreshKey }: SubmissionHistor
     useEffect(() => {
         setOffset(0);
     }, [refreshKey]);
-    
+
     useEffect(() => {
         let cancelled = false;
         setLoading(true);
@@ -42,6 +42,10 @@ export default function SubmissionHistory({ user, refreshKey }: SubmissionHistor
                 }
                 const result = await getMyHistory(session.token, PAGE_SIZE, offset);
                 if (!cancelled) {
+                    if (offset > 0 && result.submissions.length === 0) {
+                        setOffset(0);
+                        return;
+                    }
                     setData(result);
                 }
             } catch (err) {
@@ -59,8 +63,9 @@ export default function SubmissionHistory({ user, refreshKey }: SubmissionHistor
     }, [user.user_id, offset, refreshKey, reloadKey]);
 
     const total = data?.total ?? 0;
-    const first = total === 0 ? 0 : offset + 1;
-    const last = Math.min(offset + PAGE_SIZE, total);
+    const displayedOffset = data?.offset ?? 0;
+    const first = total === 0 ? 0 : displayedOffset + 1;
+    const last = displayedOffset + (data?.submissions.length ?? 0);
 
     return (
     <section className="panel leaderboard-panel">
@@ -73,6 +78,8 @@ export default function SubmissionHistory({ user, refreshKey }: SubmissionHistor
       </div>
 
       {error && <p className="form-error" role="alert">{error}</p>}
+
+      {!data && loading && <p role="status">Loading history...</p>}
 
       {data && (
         <>
@@ -98,13 +105,13 @@ export default function SubmissionHistory({ user, refreshKey }: SubmissionHistor
               </ul>
               <div className="history-pagination">
                 <button type="button" className="small-button"
-                  disabled={loading || offset === 0}
-                  onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
+                  disabled={loading || displayedOffset === 0}
+                  onClick={() => { setOffset(Math.max(0, displayedOffset - PAGE_SIZE)); setReloadKey((value) => value + 1); }}>
                   Previous
                 </button>
                 <button type="button" className="small-button"
-                  disabled={loading || offset + PAGE_SIZE >= total}
-                  onClick={() => setOffset(offset + PAGE_SIZE)}>
+                  disabled={loading || displayedOffset + PAGE_SIZE >= total}
+                  onClick={() => { setOffset(displayedOffset + PAGE_SIZE); setReloadKey((value) => value + 1); }}>
                   Next
                 </button>
               </div>

@@ -258,7 +258,7 @@ export function getAdminUserSubmissions(token: string, userId: number, limit = 2
     undefined, token,);
 }
 
-//student submission history 
+// Student submission history
 export interface HistoryRow {
   submission_id: number;
   assignment_title: string;
@@ -267,7 +267,6 @@ export interface HistoryRow {
   due_at: string | null;
   submitted_at: string | null;
   points_awarded: number | null;
-  
 }
 export interface HistoryPage {
   total: number;
@@ -275,8 +274,23 @@ export interface HistoryPage {
   offset: number;
   submissions: HistoryRow[];
 }
-export function getMyHistory(token: string, limit = 20, offset = 0, ): Promise<HistoryPage> {
+export function getMyHistory(token: string, limit = 20, offset = 0): Promise<HistoryPage> {
   return apiRequest<HistoryPage>(
     `/history?limit=${limit}&offset=${offset}`,
-    undefined, token,)
-;}
+    undefined, token);
+}
+// Student badges
+export interface BadgeInfo {
+  id: string;
+  name: string;
+  description: string;
+  earned: boolean;
+}
+export interface BadgeList {
+  earned_count: number;
+  total: number;
+  badges: BadgeInfo[];
+}
+export function getMyBadges(token: string): Promise<BadgeList> {
+  return apiRequest<BadgeList>('/badges', undefined, token);
+}
