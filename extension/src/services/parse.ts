@@ -13,11 +13,27 @@ export type ParsedSubmission = {
   missingYears: Array<'dueAt' | 'submittedAt'>;
 };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const DATE_PART = String.raw`(?:[a-z]{3,9},?\s+)?([a-z]{3,9})\s+(\d{1,2})(?:,?\s+(\d{4}))?,?\s*(?:at\s+)?(\d{1,2})[:.](\d{2})\s*([ap]m)\b`;
+const DATE_PART = String.raw`(?:[a-z]{3,9},?\s+)?([a-z]{3,9})\s+(\d{1,2})(?:,?\s+(\d{4}))?,?\s*(?:(?:at|by)\s+)?(\d{1,2})[:.](\d{2})\s*([ap]m)\b`;
 const DUE = new RegExp(String.raw`\bdue(?:\s+date)?\s*:?\s*${DATE_PART}`, 'i');
 const SUBMITTED = new RegExp(
   String.raw`\b(?:submitted|submited|sumitted)(?:\s+(?:on|at))?\s*[:!]?\s*${DATE_PART}`,
   'i');
+// Find timestamps in the Canvas submission sidebar, fixes incorect parse
+const SIDEBAR_DATE = new RegExp(String.raw`\b${DATE_PART}\s*$`, 'i');
+function findSidebarSubmitted(lines: string[]): RegExpMatchArray | null {
+  for (let i = 0; i < lines.length; i++) {
+    if (!/\bsubmission\s*:?\s*$/i.test(lines[i])) continue;
+    const end = lines.slice(i + 1, i + 7)
+      .findIndex(line => /\bsubmission details\b/i.test(line));
+    if (end === -1) continue;
+    const matches = lines.slice(i + 1, i + 1 + end)
+      .filter(line => !/\b(?:due|available|locked|until|grade|graded|submitting)\b/i.test(line))
+      .map(line => line.match(SIDEBAR_DATE))
+      .filter(match => match && MONTHS.includes(match[1].slice(0, 3).toLowerCase()));
+    if (matches.length === 1) return matches[0];
+  }
+  return null;
+}
 function dateFromMatch(match: RegExpMatchArray | null, fallbackYear?: number): string | null {
   if (!match) return null;
   const [, monthText, dayText, yearText, hourText, minuteText, meridiem] = match;
@@ -38,7 +54,7 @@ function dateFromMatch(match: RegExpMatchArray | null, fallbackYear?: number): s
 
 function findTitle(lines: string[]): string | null {
   for (const line of lines) {
-    const breadcrumb = line.match(/(?:assignments|quizzes)\s*[>»›]\s*(.+)$/i);
+    const breadcrumb = line.match(/(?:assignments|quizzes)\s*[>»›]+\s*(.+)$/i);
     if (breadcrumb) {
       const title = breadcrumb[1].replace(/\s*immersive reader.*$/i, '').trim();
       if (title) return title;
@@ -61,7 +77,7 @@ export function parseSubmission(ocrText: string, years?: number | { due?: number
   const lines = ocrText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const title = findTitle(lines);
   const dueMatch = ocrText.match(DUE);
-  const submittedMatch = ocrText.match(SUBMITTED);
+  const submittedMatch = ocrText.match(SUBMITTED) ?? findSidebarSubmitted(lines);
   const dueYear = typeof years === 'number' ? years : years?.due;
 const submittedYear = typeof years === 'number' ? years : years?.submitted;
 const dueAt = dateFromMatch(dueMatch, dueYear);
