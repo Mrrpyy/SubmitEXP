@@ -19,4 +19,8 @@ describe('Canvas assignment URL parsing', () => {
         'https://ufl.instructure.com/courses/12345'
       )).toBeNull();
   });
+  it('extracts native Canvas quiz identifiers separately from assignment identifiers', () => {
+    expect(getCanvasAssignmentIds('https://ufl.instructure.com/courses/12345/quizzes/67890')).toEqual({
+      canvas_course_id: 12345, canvas_assignment_id: 67890, canvas_resource_type: 'quiz', });
+  });
 });

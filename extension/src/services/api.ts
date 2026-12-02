@@ -120,16 +120,20 @@ export interface AssignmentPointsResponse {
   points: number;
   message: string;
 }
-export function previewAssignmentPoints(dueAt: string, submittedAt: string): Promise<AssignmentPointsResponse> {
-  return apiRequest<AssignmentPointsResponse>('/integration/assignment-points-preview', {
+export function previewAssignmentPoints(dueAt: string, submittedAt: string,
+    submissionType: SubmissionType = 'assignment'): Promise<AssignmentPointsResponse> {
+  return apiRequest<AssignmentPointsResponse>('/integration/points-preview', {
       due_at: dueAt,
-      submitted_at: submittedAt, }
+      submitted_at: submittedAt,
+      submission_type: submissionType, }
   );
 }
 // Authenticated assignment EXP recording
 export interface AssignmentAwardRequest {
   canvas_course_id: number;
   canvas_assignment_id: number;
+  canvas_resource_type?: 'assignment' | 'quiz';
+  submission_type?: SubmissionType;
   assignment_title: string;
   course_name?: string | null;
   due_at: string;
@@ -142,7 +146,7 @@ export interface AssignmentAwardResponse {
   current_level: number;
 }
 export function awardAssignment(token: string, assignment: AssignmentAwardRequest): Promise<AssignmentAwardResponse> {
-  return apiRequest<AssignmentAwardResponse>('/submissions/assignment', assignment, token);
+  return apiRequest<AssignmentAwardResponse>('/submissions/record', assignment, token);
 }
 // student only, the logged in student's points and level
 export interface StudentProgress {

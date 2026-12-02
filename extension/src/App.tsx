@@ -223,9 +223,7 @@ async function loadExpPreview(parsed: ParsedSubmission) {
   setPreviewError(null);
   setReviewOpen(false);
   setDetailsConfirmed(false);
-  if (parsed.type !== 'assignment' ||
-    !parsed.dueAt ||
-    !parsed.submittedAt) return;
+  if (!parsed.dueAt || !parsed.submittedAt) return;
   try {
     const due = canvasDateToISO(parsed.dueAt);
     const submitted = canvasDateToISO(parsed.submittedAt);
@@ -235,7 +233,7 @@ async function loadExpPreview(parsed: ParsedSubmission) {
     if (difference > MAX_DIFFERENCE) {
       throw new Error('Dates are unusually far apart. Please verify the OCR results.');
     }
-    const preview = await previewAssignmentPoints(due, submitted);
+    const preview = await previewAssignmentPoints(due, submitted, parsed.type);
     if (request === previewRequest.current) {
       setPreviewPoints(preview.points);
     }
@@ -305,7 +303,7 @@ async function handleApplyYears() {
       const url = await getActiveTabUrl();
       const ids = getCanvasAssignmentIds(url);
       if (!ids) {
-        throw new Error('Open an individual Canvas assignment page first.');
+        throw new Error('Open an individual Canvas assignment or quiz page first.');
       }
       setAssignmentIds(ids);
 // Capture the active Canvas page
@@ -313,8 +311,11 @@ async function handleApplyYears() {
 // Perform OCR locally
       const result = await recognizeScreenshot(screenshot);
       console.log('OCR TEXT:', result.text);
-// Extract assignment information
+// Extract submission information
     const parsed = parseSubmission(result.text);
+    if (ids.canvas_resource_type === 'quiz' && parsed.type === 'assignment') {
+      throw new Error('Could not classify this Canvas quiz page. Open its submission details and try again.');
+    }
     setRawOcrText(result.text);
     setSubmission(parsed);
     await loadExpPreview(parsed);
@@ -331,7 +332,7 @@ async function handleApplyYears() {
   function handleReviewSubmission() {
     if (checking || awarding || !user || !isStudent ||
       !assignmentIds || !submission ||
-      submission.type !== 'assignment' || !submission.title?.trim() ||
+      !submission.title?.trim() ||
       !submission.dueAt || !submission.submittedAt ||
       previewPoints === null || previewError !== null || awardResult !== null) return;
     setDetailsConfirmed(false);
@@ -342,7 +343,7 @@ async function handleApplyYears() {
 // Record confirmed OCR-derived submission as EXP for local prototype testing
   async function handleAwardAssignment() {
     if (awarding || checking || !reviewOpen || !user || !isStudent || !detailsConfirmed || !assignmentIds ||
-      !submission || submission.type !== 'assignment' ||
+      !submission ||
       !submission.title?.trim() || !submission.dueAt ||
       !submission.submittedAt || previewPoints === null ||
       previewError !== null || awardResult !== null) {
@@ -355,8 +356,9 @@ async function handleApplyYears() {
       const currentIds = getCanvasAssignmentIds(await getActiveTabUrl());
       if (!currentIds ||
         currentIds.canvas_course_id !== assignmentIds.canvas_course_id ||
-        currentIds.canvas_assignment_id !== assignmentIds.canvas_assignment_id) {
-        throw new Error('The active Canvas assignment changed. Check Submission again.');
+        currentIds.canvas_assignment_id !== assignmentIds.canvas_assignment_id ||
+        currentIds.canvas_resource_type !== assignmentIds.canvas_resource_type) {
+        throw new Error('The active Canvas submission changed. Check Submission again.');
       }
 // Use the existing stored login token
       const session = await loadSession();
@@ -367,6 +369,8 @@ async function handleApplyYears() {
       const response = await awardAssignment(session.token, {
         canvas_course_id: assignmentIds.canvas_course_id,
         canvas_assignment_id: assignmentIds.canvas_assignment_id,
+        canvas_resource_type: assignmentIds.canvas_resource_type ?? 'assignment',
+        submission_type: submission.type,
         assignment_title: submission.title.trim(),
         due_at: canvasDateToISO(submission.dueAt),
         submitted_at: canvasDateToISO(submission.submittedAt), });
@@ -556,10 +560,9 @@ async function handleApplyYears() {
               Why: {submission.typeReason}
             </small>
 
-{/* tests and exams get their own EXP rules later (item 12) */}
-            {(submission.type === 'test' || submission.type === 'exam') && (
+            {submission.type !== 'assignment' && (
               <p>
-                This looks like a {submission.type}. Test and exam EXP is not scored yet.
+                This {submission.type} earns fixed EXP regardless of submission timing.
               </p>
             )}
 
@@ -571,8 +574,7 @@ async function handleApplyYears() {
               Submitted:{' '}
               {submission.submittedAt ?? 'Not found'}
             </p>
-            {submission.type === 'assignment' &&
-              submission.missingYears.length > 0 && (
+            {submission.missingYears.length > 0 && (
                 <div>
                   <p className="form-error">
                     Canvas did not show a year for one or more dates.
@@ -630,10 +632,10 @@ async function handleApplyYears() {
           </div>
         )}
 
-{/* Assignment EXP preview */}
+{/* Submission EXP preview */}
         {previewPoints !== null && (
           <div>
-            <h3>Assignment EXP Preview</h3>
+            <h3>Submission EXP Preview</h3>
 
             <p>
               EXP Earned: <strong>{previewPoints}</strong>
@@ -656,8 +658,7 @@ async function handleApplyYears() {
             <p>No EXP has been recorded yet. Review the detected information before confirming.</p>
             <button type="button" disabled={
                 checking || awarding || !submission?.title?.trim() ||
-                submission?.type !== 'assignment' || !submission?.dueAt ||
-                !submission?.submittedAt || previewError !== null }
+                !submission?.dueAt || !submission?.submittedAt || previewError !== null }
               onClick={handleReviewSubmission}
             >
               Review submission

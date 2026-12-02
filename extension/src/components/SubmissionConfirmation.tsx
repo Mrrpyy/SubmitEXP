@@ -25,10 +25,10 @@ export default function SubmissionConfirmation({
           <p className="confirmation-step">Submission recorded</p>
           <h2>EXP recorded</h2>
           <p className="form-success" role="status">
-            This assignment was recorded successfully.
+            This {submission.type} was recorded successfully.
           </p>
           <dl className="confirmation-details">
-            <div><dt>Assignment</dt><dd>{submission.title}</dd></div>
+            <div><dt>Submission</dt><dd>{submission.title}</dd></div>
             <div><dt>EXP awarded</dt><dd>{`+${result.points_awarded}`}</dd></div>
             <div><dt>Total EXP</dt><dd>{result.total_points}</dd></div>
             <div><dt>Current level</dt><dd>{result.current_level}</dd></div>
@@ -39,12 +39,12 @@ export default function SubmissionConfirmation({
         <>
           <p className="confirmation-step">Final step · Review before recording</p>
           <h2>Confirm submission</h2>
-          <p>Compare these OCR-detected details with the current Canvas assignment.</p>
+          <p>Compare these OCR-detected details with the current Canvas submission.</p>
           <dl className="confirmation-details">
-            <div><dt>Assignment</dt><dd>{submission.title}</dd></div>
+            <div><dt>Submission</dt><dd>{submission.title}</dd></div>
             <div><dt>Type</dt><dd>{submission.type}</dd></div>
             <div><dt>Canvas course ID</dt><dd>{assignmentIds.canvas_course_id}</dd></div>
-            <div><dt>Canvas assignment ID</dt><dd>{assignmentIds.canvas_assignment_id}</dd></div>
+            <div><dt>Canvas {assignmentIds.canvas_resource_type ?? 'assignment'} ID</dt><dd>{assignmentIds.canvas_assignment_id}</dd></div>
             <div><dt>Due</dt><dd>{submission.dueAt}</dd></div>
             <div><dt>Submitted</dt><dd>{submission.submittedAt}</dd></div>
             <div>
@@ -65,7 +65,7 @@ export default function SubmissionConfirmation({
               onChange={(event) => onConfirmedChange(event.target.checked)}
             />
             <span>
-              I checked the assignment title and dates against Canvas, including
+              I checked the submission title and dates against Canvas, including
               the year and my computer timezone.
             </span>
           </label>

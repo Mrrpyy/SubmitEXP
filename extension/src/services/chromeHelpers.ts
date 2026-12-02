@@ -82,18 +82,19 @@ export async function captureCanvasScreenshot(): Promise<string> {
 export interface CanvasAssignmentIds {
   canvas_course_id: number;
   canvas_assignment_id: number;
+  canvas_resource_type?: 'quiz';
 }
 export function getCanvasAssignmentIds(url: string | null): CanvasAssignmentIds | null {
   if (!isCanvasUrl(url) || !url) {
     return null;
   }
   const parsed = new URL(url);
-  const match = parsed.pathname.match(/^\/courses\/(\d+)\/assignments\/(\d+)(?:\/|$)/);
+  const match = parsed.pathname.match(/^\/courses\/(\d+)\/(assignments|quizzes)\/(\d+)(?:\/|$)/);
   if (!match) {
     return null;
   }
   const courseId = Number(match[1]);
-  const assignmentId = Number(match[2]);
+  const assignmentId = Number(match[3]);
   if (!Number.isSafeInteger(courseId) ||
     !Number.isSafeInteger(assignmentId) ||
     courseId <= 0 ||
@@ -102,5 +103,6 @@ export function getCanvasAssignmentIds(url: string | null): CanvasAssignmentIds 
   }
   return {
     canvas_course_id: courseId,
-    canvas_assignment_id: assignmentId, };
+    canvas_assignment_id: assignmentId,
+    ...(match[2] === 'quizzes' ? { canvas_resource_type: 'quiz' as const } : {}), };
 }

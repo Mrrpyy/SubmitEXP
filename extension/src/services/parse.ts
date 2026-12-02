@@ -93,10 +93,9 @@ if (submittedMatch && !submittedMatch[3]) {
   const { type, reason: typeReason } = detectSubmissionType(title, ocrText);
   const missing: string[] = [];
   if (!title) missing.push('title');
-  if (type === 'assignment') {
-    if (!dueAt) missing.push('dueAt');
-    if (!submittedAt) missing.push('submittedAt');
-  } else if (!/submission details/i.test(ocrText)) {
+  if (!dueAt) missing.push('dueAt');
+  if (!submittedAt) missing.push('submittedAt');
+  if (type !== 'assignment' && !submittedAt && !/submission details/i.test(ocrText)) {
     missing.push('submission');
   }
   return { title, type, typeReason, dueAt, submittedAt, missing, missingYears,};

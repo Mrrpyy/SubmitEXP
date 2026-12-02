@@ -65,5 +65,9 @@ export function detectSubmissionType(title: string | null, ocrText: string): Typ
   if (quizPage) {
     return { type: 'quiz', reason: 'page has canvas quiz details' };
   }
+  const quizWord = matchedWord(/\bquizzes?\b|\bquiz\b/i, name);
+  if (quizWord && !/\bquiz(?:zes)?\s+(?:\d+\s+)?(?:corrections?|reviews?|projects?|reports?|plans?)\b/i.test(name)) {
+    return { type: 'quiz', reason: `title contains "${quizWord}"` };
+  }
   return { type: 'assignment', reason: 'no test or exam words found' };
 }

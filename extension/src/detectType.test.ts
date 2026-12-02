@@ -53,7 +53,11 @@ describe('test and exam detection', () => {
     expect(result.title).toBe('Exam 2');
     expect(result.type).toBe('exam');
     expect(result.typeReason).toContain('Exam');
-    expect(result.missing).toEqual([]);
+    expect(result.missing).toEqual(['dueAt', 'submittedAt']);
+  });
+  it('recognizes quizzes delivered through Canvas assignment pages', () => {
+    expect(detectSubmissionType('SWE Quiz 4', ASSIGNMENT_PAGE).type).toBe('quiz');
+    expect(detectSubmissionType('Quiz 4 Corrections', ASSIGNMENT_PAGE).type).toBe('assignment');
   });
   it('does not classify test corrections as tests', () => {
     expect(detectSubmissionType('Test 1 Corrections', ASSIGNMENT_PAGE).type).toBe('assignment');

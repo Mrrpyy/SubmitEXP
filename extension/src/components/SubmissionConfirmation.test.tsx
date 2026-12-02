@@ -57,4 +57,11 @@ describe('SubmissionConfirmation', () => {
     expect(show({ confirmed: true, error: 'This assignment has already been awarded EXP.' }))
       .toContain('This assignment has already been awarded EXP.');
   });
+  it.each([['quiz', 8], ['test', 20], ['exam', 30]] as const)('reviews %s fixed EXP', (type, points) => {
+    const html = show({ submission: { ...submission, type }, previewPoints: points,
+      assignmentIds: { ...ids, canvas_resource_type: 'quiz' } });
+    expect(html).toContain(`+${points} EXP`);
+    expect(html).toContain('Canvas quiz ID');
+    expect(html).toContain(`>${type}<`);
+  });
 });
