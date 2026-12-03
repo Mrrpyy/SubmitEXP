@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
-from point_calculator import calculate_assignment_points
+from point_calculator import SubmissionType, calculate_submission_points
 router = APIRouter(prefix="/integration", tags=["integration"])
 class SubmissionMetadata(BaseModel):
 # Do not accept screenshots, passwords, user IDs or arbitrary extra fields.
@@ -32,15 +32,17 @@ class AssignmentPointsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     due_at: datetime
     submitted_at: datetime
+    submission_type: SubmissionType = "assignment"
 
 class AssignmentPointsResponse(BaseModel):
     points: int
     message: str
 
+@router.post("/points-preview", response_model=AssignmentPointsResponse)
 @router.post("/assignment-points-preview", response_model=AssignmentPointsResponse)
 def preview_assignment_points(body: AssignmentPointsRequest) -> AssignmentPointsResponse:
     try:
-        points = calculate_assignment_points(due_at=body.due_at, submitted_at=body.submitted_at)
+        points = calculate_submission_points(body.submission_type, body.due_at, body.submitted_at)
     except ValueError as exc:
         from fastapi import HTTPException
         raise HTTPException(status_code=422, detail=str(exc)) from exc

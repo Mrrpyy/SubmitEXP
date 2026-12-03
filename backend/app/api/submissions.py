@@ -1,5 +1,6 @@
-# Authenticated assignment submission and EXP awards.
+# Authenticated submission and EXP awards.
 from datetime import datetime, timezone
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
@@ -7,13 +8,15 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.api.auth import UserInfo
 from app.api.roles import require_student
 from app.db.connection import DatabaseNotConfigured, get_engine
-from point_calculator import calculate_assignment_points
+from point_calculator import SubmissionType, calculate_submission_points
 from app.core.levels import EXP_PER_LEVEL
 router = APIRouter(prefix="/submissions", tags=["submissions"])
 class AssignmentSubmissionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    canvas_course_id: int = Field(gt=0)
-    canvas_assignment_id: int = Field(gt=0)
+    canvas_course_id: int = Field(gt=0, le=9223372036854775807)
+    canvas_assignment_id: int = Field(gt=0, le=9223372036854775807)
+    submission_type: SubmissionType = "assignment"
+    canvas_resource_type: Literal["assignment", "quiz"] = "assignment"
     assignment_title: str = Field(min_length=1, max_length=255)
     course_name: str | None = Field(default=None, max_length=150)
     due_at: datetime
@@ -25,15 +28,21 @@ class AssignmentSubmissionResponse(BaseModel):
     total_points: int
     current_level: int
 
+@router.post("/record", response_model=AssignmentSubmissionResponse, status_code=status.HTTP_201_CREATED)
 @router.post("/assignment", response_model=AssignmentSubmissionResponse, status_code=status.HTTP_201_CREATED)
 def award_assignment(
     body: AssignmentSubmissionRequest,
 # only students earn EXP, admins get a 403
     user: UserInfo = Depends(require_student)) -> AssignmentSubmissionResponse:
+    if body.canvas_resource_type == "quiz" and body.submission_type == "assignment":
+        raise HTTPException(status_code=422, detail="A Canvas quiz cannot be recorded as an assignment")
     try:
-        points = calculate_assignment_points(body.due_at, body.submitted_at)
+        points = calculate_submission_points(body.submission_type, body.due_at, body.submitted_at)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+# Quiz IDs and assignment IDs use separate namespaces in the existing signed BIGINT column.
+# Negative IDs identify native Canvas quiz URLs; existing assignment records remain unchanged.
+    resource_id = -body.canvas_assignment_id if body.canvas_resource_type == "quiz" else body.canvas_assignment_id
 # Store all database DATETIME values in UTC.
     due_utc = body.due_at.astimezone(timezone.utc).replace(tzinfo=None)
     submitted_utc = body.submitted_at.astimezone(timezone.utc).replace(tzinfo=None)
@@ -44,17 +53,18 @@ def award_assignment(
                 text("""
                     INSERT INTO submissions (user_id,assignment_title,course_name,
                         submission_type,due_at,submitted_at,canvas_course_id,canvas_assignment_id)
-                    VALUES (:user_id,:assignment_title,:course_name,'assignment',:due_at,:submitted_at,
+                    VALUES (:user_id,:assignment_title,:course_name,:submission_type,:due_at,:submitted_at,
                         :canvas_course_id,:canvas_assignment_id)
                 """),
                 {
                     "user_id": user.user_id,
                     "assignment_title": body.assignment_title,
                     "course_name": body.course_name,
+                    "submission_type": body.submission_type,
                     "due_at": due_utc,
                     "submitted_at": submitted_utc,
                     "canvas_course_id": body.canvas_course_id,
-                    "canvas_assignment_id": body.canvas_assignment_id,
+                    "canvas_assignment_id": resource_id,
                 })
             submission_id = int(result.lastrowid)
             connection.execute(
@@ -73,7 +83,8 @@ def award_assignment(
                 {
                     "submission_id": submission_id,
                     "points": points,
-                    "reason": "Assignment submission timing",
+                    "reason": "Assignment submission timing" if body.submission_type == "assignment"
+                        else f"Fixed {body.submission_type} EXP",
                 })
             connection.execute(
                 text("""

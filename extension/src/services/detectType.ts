@@ -1,73 +1,49 @@
-// detect tests and exams (backlog item 10)
+// Detect assessments from the title and the actual Canvas resource.
 export type SubmissionType = 'assignment' | 'quiz' | 'test' | 'exam';
+export type CanvasResourceType = 'assignment' | 'quiz';
 export type TypeDetection = {
   type: SubmissionType;
   reason: string;
 };
-// words after exam or final that mean it is really a project, not a sit down exam, a number can sit in between
-const NOT_AN_EXAM_AFTER = String.raw`(?!\s+(?:\d+\s+)?(?:project|paper|report|essay|presentation|draft|reflection|portfolio|proposal|corrections?|wrapper))`;
-// exam, midterm, mid-term, mid term
-const EXAM_WORDS = new RegExp(String.raw`\b(?:exam|exams|examination|midterm|mid-term|mid term)\b${NOT_AN_EXAM_AFTER}`, 'i');
-// final only counts on a quiz page, an assignment called final is usually a project
-const FINAL_WORD = new RegExp(String.raw`\bfinal\b${NOT_AN_EXAM_AFTER}`, 'i');
-// test but not test cases, test plan and other coding assignment names
-// Detect actual tests while excluding test-related assignments
-const TEST_WORDS = /\b(?<!\bsoftware\s)(?<!\bintegration\s)(?<!\bregression\s)(?<!\bautomated\s)(?<!\bmanual\s)tests?\b(?!\s+(?:#?\d+\s*[-:.)]?\s*)?(?:cases?|plans?|suites?|reports?|driven|banks?|corrections?|projects?|papers?|drafts?|reflections?|reviews?|labs?)\b)/i;
-// practice and review versions are low stakes, they stay a quiz or assignment
-const PRACTICE_WORDS = /\b(?:practice|sample|mock|review|study guide)\b/i;
-// text canvas only shows on quiz style pages
-const QUIZ_PAGE_SIGNS = [
-  /time limit/i,
-  /quizzes\s*[>»›]/i,
-  /attempt history/i,
-  /allowed attempts/i,
-  /take the quiz/i,
-  /quiz instructions/i,];
-// proctoring tools are almost only used for tests and exams
-const PROCTORED = /\b(?:lockdown browser|respondus|honorlock|proctorio|proctoru|proctored)\b/i;
+const EXAM_WORDS = /\b(?:exams?|examinations?|mid[- ]?terms?)\b/i;
+const FINAL_WORD = /\bfinal\b/i;
+const TEST_WORDS = /\btests?\b/i;
+const QUIZ_WORDS = /\b(?:quiz|quizzes)\b/i;
+const PRACTICE_WORDS = /\b(?:practice|sample|mock|review|study guide|preparation|prep)\b/i;
+// Assignment deliverables that discuss assessments are not assessments themselves.
+const DELIVERABLE = /\b(?:exam(?:ination)?s?|mid[- ]?terms?|final|tests?|quiz(?:zes)?)\b\s*(?:#?\d+\s*)?[-:.)–—]*\s*(?:projects?|papers?|reports?|essays?|presentations?|drafts?|reflections?|portfolios?|proposals?|corrections?|wrappers?|cases?|plans?|suites?|banks?|reviews?|labs?|questions?|preparations?|prep)\b/i;
+const WORK_TITLE = /\b(?:homework|problem set|worksheets?|retrospectives?|write|create|implement|design|develop|debug|document|analyze|prepare|complete)\b/i;
+const TEST_TOPIC = /\b(?:software|integration|regression|automated|manual|acceptance|performance|system|functional|unit)\s+tests?\b(?!\s*#?\d+\b)|\b(?:software|unit|integration|regression|automated|manual|system|functional|acceptance|performance)\s+testing\b|\btest[- ]driven\b/i;
+// Only use quiz-specific lines when the URL is unavailable. Ignore navigation links.
 export function isQuizPage(ocrText: string): boolean {
-  return QUIZ_PAGE_SIGNS.some((sign) => sign.test(ocrText));
+  return /\bquizzes\s*[>»›]+\s*\S/i.test(ocrText) ||
+    /(?:^|\n)\s*(?:quiz instructions|attempt history|take the quiz)\b/i.test(ocrText) ||
+    (/(?:^|\n)\s*time limit\s*:?\s*\d+/i.test(ocrText) &&
+      /(?:^|\n)\s*allowed attempts\s*:?\s*\d+/i.test(ocrText));
 }
-
-// gives back the word that matched so the popup can explain the choice
+// A sidebar link to Honorlock is not evidence that this quiz is proctored.
+const PROCTORED = /(?:\b(?:quiz|test|exam|assessment)\b[^\n.]{0,100}\b(?:requires?|uses?|must use)\b[^\n.]{0,80}\b(?:lockdown browser|respondus|honorlock|proctorio|proctoru|proctoring)\b|\b(?:quiz|test|exam|assessment)\s+(?:is\s+)?proctored\b)/i;
 function matchedWord(pattern: RegExp, text: string): string | null {
-  const match = text.match(pattern);
-  return match ? match[0] : null;
+  return text.match(pattern)?.[0] ?? null;
 }
 
-// title decides first, page text only helps when the title has no clue
-export function detectSubmissionType(title: string | null, ocrText: string): TypeDetection {
-  const quizPage = isQuizPage(ocrText);
-  const proctored = PROCTORED.test(ocrText);
+export function detectSubmissionType(title: string | null, ocrText: string,
+    resourceType?: CanvasResourceType): TypeDetection {
+  const quizPage = resourceType ? resourceType === 'quiz' : isQuizPage(ocrText);
   const name = title ?? '';
   const fallback: SubmissionType = quizPage ? 'quiz' : 'assignment';
-// practice exam or test review stays low stakes
-  const practice = matchedWord(PRACTICE_WORDS, name);
-  if (practice && (EXAM_WORDS.test(name) || TEST_WORDS.test(name) || FINAL_WORD.test(name))) {
-    return { type: fallback, reason: `title says "${practice}", so it is not graded as a real test or exam` };
+  if (PRACTICE_WORDS.test(name) || DELIVERABLE.test(name) || WORK_TITLE.test(name) || TEST_TOPIC.test(name)) {
+    return { type: fallback, reason: 'title describes coursework or practice, not a graded test or exam' };
   }
   const examWord = matchedWord(EXAM_WORDS, name);
-  if (examWord) {
-    return { type: 'exam', reason: `title contains "${examWord}"` };
-  }
+  if (examWord) return { type: 'exam', reason: `title contains "${examWord}"` };
   const finalWord = matchedWord(FINAL_WORD, name);
-  if (finalWord && (quizPage || proctored)) {
-    return { type: 'exam', reason: `title contains "${finalWord}" on a quiz page` };
-  }
+  if (finalWord && quizPage) return { type: 'exam', reason: `title contains "${finalWord}" on a quiz page` };
   const testWord = matchedWord(TEST_WORDS, name);
-  if (testWord) {
-    return { type: 'test', reason: `title contains "${testWord}"` };
-  }
-// no clue in the title but it needs a lockdown browser or proctor
-  if (quizPage && proctored) {
-    return { type: 'test', reason: 'quiz page uses a proctoring tool' };
-  }
-  if (quizPage) {
-    return { type: 'quiz', reason: 'page has canvas quiz details' };
-  }
-  const quizWord = matchedWord(/\bquizzes?\b|\bquiz\b/i, name);
-  if (quizWord && !/\bquiz(?:zes)?\s+(?:\d+\s+)?(?:corrections?|reviews?|projects?|reports?|plans?)\b/i.test(name)) {
-    return { type: 'quiz', reason: `title contains "${quizWord}"` };
-  }
-  return { type: 'assignment', reason: 'no test or exam words found' };
+  if (testWord) return { type: 'test', reason: `title contains "${testWord}"` };
+  const quizWord = matchedWord(QUIZ_WORDS, name);
+  if (quizWord) return { type: 'quiz', reason: `title contains "${quizWord}"` };
+  if (quizPage && PROCTORED.test(ocrText)) return { type: 'test', reason: 'quiz instructions explicitly require proctoring' };
+  if (quizPage) return { type: 'quiz', reason: 'Canvas quiz resource or quiz-specific details' };
+  return { type: 'assignment', reason: 'no graded assessment identified in the assignment title' };
 }

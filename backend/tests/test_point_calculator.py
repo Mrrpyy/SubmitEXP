@@ -36,3 +36,15 @@ def test_assignment_missing_timezone():
 def test_assignment_invalid_date():
     with pytest.raises(ValueError):
         calculate_assignment_points(DUE_DATE, "invalid-date")
+
+@pytest.mark.parametrize("kind,expected", [("quiz", 8), ("test", 20), ("exam", 30)])
+@pytest.mark.parametrize("submitted", ["2026-10-23T20:00:00Z", DUE_DATE, "2026-10-26T00:00:00Z"])
+def test_fixed_submission_points(kind, expected, submitted):
+    from point_calculator import calculate_submission_points
+    assert calculate_submission_points(kind, DUE_DATE, submitted) == expected
+
+@pytest.mark.parametrize("kind", ["quiz", "test", "exam"])
+def test_fixed_submission_rejects_missing_timezone(kind):
+    from point_calculator import calculate_submission_points
+    with pytest.raises(ValueError):
+        calculate_submission_points(kind, DUE_DATE, "2026-10-25T20:00:00")

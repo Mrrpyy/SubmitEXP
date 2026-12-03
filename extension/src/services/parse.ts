@@ -1,5 +1,5 @@
 import { detectSubmissionType } from './detectType';
-import type { SubmissionType } from './detectType';
+import type { SubmissionType, CanvasResourceType } from './detectType';
 // other files still import the type from here
 export type { SubmissionType } from './detectType';
 export type ParsedSubmission = {
@@ -18,7 +18,7 @@ const DUE = new RegExp(String.raw`\bdue(?:\s+date)?\s*:?\s*${DATE_PART}`, 'i');
 const SUBMITTED = new RegExp(
   String.raw`\b(?:submitted|submited|sumitted)(?:\s+(?:on|at))?\s*[:!]?\s*${DATE_PART}`,
   'i');
-// Find timestamps in the Canvas submission sidebar, fixes incorect parse
+// Find timestamps in the Canvas submission sidebar
 const SIDEBAR_DATE = new RegExp(String.raw`\b${DATE_PART}\s*$`, 'i');
 function findSidebarSubmitted(lines: string[]): RegExpMatchArray | null {
   for (let i = 0; i < lines.length; i++) {
@@ -31,6 +31,14 @@ function findSidebarSubmitted(lines: string[]): RegExpMatchArray | null {
       .map(line => line.match(SIDEBAR_DATE))
       .filter(match => match && MONTHS.includes(match[1].slice(0, 3).toLowerCase()));
     if (matches.length === 1) return matches[0];
+  }
+// Detect submission date above Submission Details
+  for (let i = 1; i < lines.length; i++) {
+    if (!/\bsubmission details\b/i.test(lines[i])) continue;
+    const previousLine = lines[i - 1];
+    if (/\b(?:due|available|locked|until|grade|graded|submitting)\b/i.test(previousLine)) continue;
+    const match = previousLine.match(SIDEBAR_DATE);
+    if (match && MONTHS.includes(match[1].slice(0, 3).toLowerCase())) return match;
   }
   return null;
 }
@@ -72,7 +80,8 @@ function findTitle(lines: string[]): string | null {
   return null;
 }
 
-export function parseSubmission(ocrText: string, years?: number | { due?: number; submitted?: number }
+export function parseSubmission(ocrText: string, years?: number | { due?: number; submitted?: number },
+    resourceType?: CanvasResourceType
 ): ParsedSubmission {
   const lines = ocrText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const title = findTitle(lines);
@@ -90,7 +99,7 @@ if (submittedMatch && !submittedMatch[3]) {
   missingYears.push('submittedAt');
 }
 // tests and exams are detected in detectType.ts
-  const { type, reason: typeReason } = detectSubmissionType(title, ocrText);
+  const { type, reason: typeReason } = detectSubmissionType(title, ocrText, resourceType);
   const missing: string[] = [];
   if (!title) missing.push('title');
   if (!dueAt) missing.push('dueAt');

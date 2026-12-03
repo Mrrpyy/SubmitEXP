@@ -272,7 +272,7 @@ async function handleApplyYears() {
   }
   const parsed = parseSubmission(rawOcrText, {
     due: dueYear ? Number(dueYear) : undefined,
-    submitted: submittedYear ? Number(submittedYear) : undefined, });
+    submitted: submittedYear ? Number(submittedYear) : undefined, }, assignmentIds?.canvas_resource_type ?? 'assignment');
   setSubmission(parsed);
   if (!parsed.dueAt || !parsed.submittedAt) {
     setPreviewError('Could not read the dates. Check the Canvas page and try again.');
@@ -312,7 +312,7 @@ async function handleApplyYears() {
       const result = await recognizeScreenshot(screenshot);
       console.log('OCR TEXT:', result.text);
 // Extract submission information
-    const parsed = parseSubmission(result.text);
+    const parsed = parseSubmission(result.text, undefined, ids.canvas_resource_type ?? 'assignment');
     if (ids.canvas_resource_type === 'quiz' && parsed.type === 'assignment') {
       throw new Error('Could not classify this Canvas quiz page. Open its submission details and try again.');
     }

@@ -72,3 +72,36 @@ def test_late_assignment_awards_zero(client, signed_in, monkeypatch):
     assert response.status_code == 201
     assert response.json()["points_awarded"] == 0
     assert (connection.execute.call_args_list[1].args[1]["points"] == 0)
+
+@pytest.mark.parametrize("kind,points", [("quiz", 8), ("test", 20), ("exam", 30)])
+def test_fixed_submission_award(client, signed_in, monkeypatch, kind, points):
+    connection, engine = mock_database(monkeypatch)
+    payload = {**ASSIGNMENT, "submission_type": kind, "canvas_resource_type": "quiz"}
+    response = client.post("/submissions/record", json=payload)
+    assert response.status_code == 201
+    assert response.json()["points_awarded"] == points
+    assert engine.begin.call_count == 1
+    calls = connection.execute.call_args_list
+    assert calls[0].args[1]["submission_type"] == kind
+    assert calls[0].args[1]["canvas_assignment_id"] == -ASSIGNMENT["canvas_assignment_id"]
+    assert calls[1].args[1]["points"] == points
+    assert calls[2].args[1]["points"] == points
+
+@pytest.mark.parametrize("kind", ["quiz", "test", "exam"])
+def test_fixed_submission_duplicate(client, signed_in, monkeypatch, kind):
+    mock_database(monkeypatch, duplicate=True)
+    response = client.post("/submissions/record", json={**ASSIGNMENT, "submission_type": kind})
+    assert response.status_code == 409
+
+def test_native_quiz_cannot_be_recorded_as_assignment(client, signed_in, monkeypatch):
+    connection, _ = mock_database(monkeypatch)
+    response = client.post("/submissions/record", json={**ASSIGNMENT, "canvas_resource_type": "quiz"})
+    assert response.status_code == 422
+    connection.execute.assert_not_called()
+
+@pytest.mark.parametrize("kind,points", [("quiz", 8), ("test", 20), ("exam", 30)])
+def test_fixed_points_preview(client, kind, points):
+    response = client.post("/integration/points-preview", json={
+        "submission_type": kind, "due_at": ASSIGNMENT["due_at"], "submitted_at": ASSIGNMENT["submitted_at"]})
+    assert response.status_code == 200
+    assert response.json()["points"] == points

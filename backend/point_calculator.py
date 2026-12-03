@@ -1,4 +1,8 @@
 from datetime import datetime, timedelta, timezone
+from typing import Literal
+
+SubmissionType = Literal["assignment", "quiz", "test", "exam"]
+FIXED_SUBMISSION_POINTS = {"quiz": 8, "test": 20, "exam": 30}
 # Assignment EXP rules
 ASSIGNMENT_BASE_POINTS = 10
 ASSIGNMENT_EARLY_BONUS_POINTS = 5
@@ -29,3 +33,15 @@ def calculate_assignment_points(due_at: datetime | str, submitted_at: datetime |
         return (ASSIGNMENT_BASE_POINTS + ASSIGNMENT_EARLY_BONUS_POINTS)
 # On time
     return ASSIGNMENT_BASE_POINTS
+
+def calculate_submission_points(submission_type: SubmissionType, due_at: datetime | str,
+    submitted_at: datetime | str) -> int:
+# Assignments retain their timing rules; quizzes, tests and exams use fixed EXP.
+    if submission_type == "assignment":
+        return calculate_assignment_points(due_at, submitted_at)
+    if submission_type not in FIXED_SUBMISSION_POINTS:
+        raise ValueError("Unsupported submission type")
+# Validate both timestamps even when timing does not affect the award.
+    _to_utc(due_at, "due_at")
+    _to_utc(submitted_at, "submitted_at")
+    return FIXED_SUBMISSION_POINTS[submission_type]
